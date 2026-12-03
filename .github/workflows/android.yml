@@ -1,0 +1,62 @@
+
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Descargar proyecto
+        uses: actions/checkout@v4
+
+      - name: Preparar Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Preparar Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Instalar herramientas
+        run: |
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Descomprimir código
+        run: |
+          unzip -q 'codigo_fuente.zip' -d extraido
+          mkdir -p proyecto
+          SETTINGS=$(find extraido -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)
+          if [ -n "$SETTINGS" ]; then
+            cp -a "$(dirname "$SETTINGS")"/. proyecto/
+          else
+            APP=$(find extraido -type f \( -path '*/app/build.gradle' -o -path '*/app/build.gradle.kts' \) -print -quit)
+            if [ -z "$APP" ]; then
+              echo "No se encontró un proyecto Android Gradle dentro del ZIP."
+              find extraido -maxdepth 4 -type f
+              exit 1
+            fi
+            cp -a "$(dirname "$(dirname "$APP")")"/. proyecto/
+          fi
+
+      - name: Instalar Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Compilar APK
+        working-directory: proyecto
+        run: gradle assembleDebug
+
+      - name: Guardar APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Agenda-Michi-Gansitos-APK
+          path: proyecto/**/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          
